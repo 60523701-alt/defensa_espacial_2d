@@ -1,0 +1,20 @@
+# Entorno virtual
+entorno/
+.venv/
+
+# Archivos temporales
+__pycache__/
+*.pyc
+*.pyo
+
+# Configuración local
+.vscode/
+
+# Archivos de compilación
+build/
+dist/
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+
