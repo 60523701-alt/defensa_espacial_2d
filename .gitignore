@@ -1,20 +1,16 @@
 # Entorno virtual
 entorno/
-.venv/
+venv/
+
+# Archivos temporales de Python
+__pycache__/
+*.py[cod]
+
+# Ranking local de jugadores
+ranking.json
 
 # Archivos temporales
-__pycache__/
-*.pyc
-*.pyo
+*.tmp
 
-# Configuración local
+# Configuración de Visual Studio Code
 .vscode/
-
-# Archivos de compilación
-build/
-dist/
-
-# Archivos del sistema
-.DS_Store
-Thumbs.db
-

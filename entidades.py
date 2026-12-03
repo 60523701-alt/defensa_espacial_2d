@@ -1,77 +1,39 @@
 
-# entidades.py
-# Clases de los elementos interactivos del videojuego.
-
+import math
+import os
 import random
-
 import pygame
 
 from config import (
-    ANCHO,
-    ALTO,
-    AZUL,
-    BLANCO,
-    CELESTE,
-    GRIS,
-    ROJO,
-    VELOCIDAD_NAVE,
-    VELOCIDAD_DISPARO,
-    VELOCIDAD_METEORITO_MIN,
-    VELOCIDAD_METEORITO_MAX,
+    ANCHO, ALTO, HUD, PIE,
+    VELOCIDAD_NAVE, INVULNERABLE_MS
 )
 
 
-class Nave(pygame.sprite.Sprite):
-    """Representa la nave controlada por el jugador."""
+CARPETA_IMAGENES = os.path.join("assets", "imagenes")
 
+
+def cargar_imagen(nombre, tamano):
+    ruta = os.path.join(CARPETA_IMAGENES, nombre)
+    imagen = pygame.image.load(ruta).convert_alpha()
+    return pygame.transform.smoothscale(imagen, tamano)
+
+
+class Nave(pygame.sprite.Sprite):
     def __init__(self):
         super().__init__()
 
-        # Superficie transparente de la nave.
-        self.image = pygame.Surface((64, 64), pygame.SRCALPHA)
-
-        # Cuerpo principal: figura triangular.
-        pygame.draw.polygon(
-            self.image,
-            CELESTE,
-            [(32, 3), (14, 51), (50, 51)]
-        )
-
-        # Alas laterales.
-        pygame.draw.polygon(
-            self.image,
-            AZUL,
-            [(15, 34), (2, 55), (24, 51)]
-        )
-        pygame.draw.polygon(
-            self.image,
-            AZUL,
-            [(49, 34), (62, 55), (40, 51)]
-        )
-
-        # Cabina y propulsor.
-        pygame.draw.ellipse(
-            self.image,
-            BLANCO,
-            (27, 22, 10, 16)
-        )
-        pygame.draw.polygon(
-            self.image,
-            ROJO,
-            [(25, 53), (32, 63), (39, 53)]
-        )
-
-        # Posición inicial de la nave.
+        self.image = cargar_imagen("nave.png", (58, 65))
         self.rect = self.image.get_rect(
-            midbottom=(ANCHO // 2, ALTO - 18)
+            midbottom=(ANCHO // 2, ALTO - PIE - 12)
         )
 
-        # Posición horizontal con decimales.
-        self.pos_x = float(self.rect.x)
+        self.vidas = 3
+        self.velocidad = VELOCIDAD_NAVE
+        self.ultima_colision = 0
+        self.invulnerable = False
 
     def update(self, teclas, dt):
-        """Mueve la nave sin salir de la pantalla."""
-
         direccion = 0
 
         if teclas[pygame.K_LEFT] or teclas[pygame.K_a]:
@@ -80,111 +42,188 @@ class Nave(pygame.sprite.Sprite):
         if teclas[pygame.K_RIGHT] or teclas[pygame.K_d]:
             direccion += 1
 
-        # El movimiento se ajusta al tiempo transcurrido.
-        self.pos_x += direccion * VELOCIDAD_NAVE * dt
+        self.rect.x += int(direccion * self.velocidad * dt)
 
-        # Evitar que la nave salga del escenario.
-        self.pos_x = max(
-            0,
-            min(self.pos_x, ANCHO - self.rect.width)
-        )
+        self.rect.left = max(8, self.rect.left)
+        self.rect.right = min(ANCHO - 8, self.rect.right)
 
-        self.rect.x = round(self.pos_x)
+    def recibir_danio(self):
+        ahora = pygame.time.get_ticks()
+
+        if ahora - self.ultima_colision < INVULNERABLE_MS:
+            return False
+
+        self.ultima_colision = ahora
+        self.vidas -= 1
+        return True
+
+    def dibujar(self, pantalla):
+        ahora = pygame.time.get_ticks()
+
+        if (
+            ahora - self.ultima_colision < INVULNERABLE_MS
+            and (ahora // 100) % 2 == 0
+        ):
+            return
+
+        pantalla.blit(self.image, self.rect)
 
 
-
-class Disparo(pygame.sprite.Sprite):
-    """Proyectil disparado por la nave."""
-
-    def __init__(self, x, y):
+class Bala(pygame.sprite.Sprite):
+    def __init__(self, x, y, velocidad=-600, enemiga=False):
         super().__init__()
 
-        # Crear un proyectil rectangular.
-        self.image = pygame.Surface(
-            (6, 18),
-            pygame.SRCALPHA
-        )
-        self.image.fill(CELESTE)
+        self.image = pygame.Surface((6, 18), pygame.SRCALPHA)
 
-        # Ubicar el disparo sobre la nave.
-        self.rect = self.image.get_rect(
-            midbottom=(x, y)
+        color = (255, 80, 100) if enemiga else (0, 240, 255)
+
+        pygame.draw.rect(
+            self.image,
+            color,
+            (0, 0, 6, 18),
+            border_radius=3
         )
 
-        self.pos_y = float(self.rect.y)
+        self.rect = self.image.get_rect(center=(x, y))
+        self.velocidad = velocidad
 
     def update(self, dt):
-        """Desplaza el disparo hacia arriba."""
+        self.rect.y += int(self.velocidad * dt)
 
-        self.pos_y -= VELOCIDAD_DISPARO * dt
-        self.rect.y = round(self.pos_y)
-
-        # Eliminarlo cuando sale de la pantalla.
-        if self.rect.bottom < 0:
+        if self.rect.bottom < HUD or self.rect.top > ALTO - PIE:
             self.kill()
 
 
 class Meteorito(pygame.sprite.Sprite):
-    """Meteorito que desciende desde la parte superior."""
-
-    def __init__(self):
+    def __init__(self, velocidad=180):
         super().__init__()
 
-        # Cada meteorito tendrá un tamaño diferente.
-        radio = random.randint(14, 27)
-        tamano = radio * 2 + 4
+        self.image = cargar_imagen("meteorito.png", (55, 55))
 
-        self.image = pygame.Surface(
-            (tamano, tamano),
-            pygame.SRCALPHA
+        x = random.randint(30, ANCHO - 30)
+        self.rect = self.image.get_rect(midtop=(x, HUD))
+
+        self.velocidad = velocidad
+        self.angulo = 0
+        self.rotacion = random.choice([-100, 100])
+
+    def update(self, dt):
+        self.rect.y += int(self.velocidad * dt)
+        self.angulo += self.rotacion * dt
+
+        if self.rect.top > ALTO - PIE:
+            self.kill()
+
+
+class Enemigo(pygame.sprite.Sprite):
+    def __init__(self, x, velocidad=100, resistencia=1):
+        super().__init__()
+
+        self.fuerte = resistencia > 1
+
+        nombre = (
+            "enemigo_fuerte.png"
+            if self.fuerte else "enemigo.png"
         )
 
-        centro = tamano // 2
+        tamano = (65, 58) if self.fuerte else (55, 48)
 
-        # Dibujar meteorito y sus cráteres.
+        self.image = cargar_imagen(nombre, tamano)
+        self.rect = self.image.get_rect(midtop=(x, HUD + 10))
+
+        self.velocidad = velocidad
+        self.resistencia = resistencia
+        self.tiempo = random.uniform(0, 6.28)
+        self.velocidad_disparo = random.uniform(1.8, 3.0)
+        self.reloj_disparo = 0
+
+    def update(self, dt, objetivo, vecinos):
+        self.tiempo += dt
+
+        # Perseguir horizontalmente al jugador
+        diferencia = objetivo.rect.centerx - self.rect.centerx
+
+        if abs(diferencia) > 8:
+            direccion = 1 if diferencia > 0 else -1
+            self.rect.x += int(
+                direccion * self.velocidad * 0.45 * dt
+            )
+
+        # Separarse de otros enemigos
+        for otro in vecinos:
+            if otro is self or not otro.alive():
+                continue
+
+            distancia = self.rect.centerx - otro.rect.centerx
+
+            if abs(distancia) < 48:
+                signo = 1 if distancia >= 0 else -1
+                self.rect.x += int(
+                    signo * self.velocidad * 0.25 * dt
+                )
+
+        # Movimiento evasivo
+        desplazamiento = math.sin(self.tiempo * 2) * 30
+        self.rect.x += int(desplazamiento * dt)
+
+        self.rect.left = max(5, self.rect.left)
+        self.rect.right = min(ANCHO - 5, self.rect.right)
+
+        # Avance vertical
+        self.rect.y += int(self.velocidad * dt)
+
+        if self.rect.top > ALTO - PIE:
+            self.kill()
+
+    def recibir_danio(self):
+        if not self.alive():
+            return False
+
+        self.resistencia -= 1
+
+        if self.resistencia <= 0:
+            self.kill()
+            return True
+
+        return False
+
+    def debe_disparar(self, dt):
+        self.reloj_disparo += dt
+
+        if self.reloj_disparo >= self.velocidad_disparo:
+            self.reloj_disparo = 0
+            return True
+
+        return False
+
+class Explosion(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+
+        self.image = pygame.Surface((64, 64), pygame.SRCALPHA)
+        self.rect = self.image.get_rect(center=(x, y))
+
+        self.tiempo = 0
+        self.duracion = 0.35
+
         pygame.draw.circle(
             self.image,
-            GRIS,
-            (centro, centro),
-            radio
+            (255, 180, 50, 220),
+            (32, 32),
+            28,
+            4
         )
 
         pygame.draw.circle(
             self.image,
-            (90, 100, 120),
-            (centro - radio // 3, centro - radio // 4),
-            max(3, radio // 4)
-        )
-
-        pygame.draw.circle(
-            self.image,
-            (175, 180, 190),
-            (centro + radio // 4, centro + radio // 5),
-            max(2, radio // 6)
-        )
-
-        # Posición inicial aleatoria.
-        self.rect = self.image.get_rect()
-        self.rect.x = random.randint(
-            0,
-            ANCHO - self.rect.width
-        )
-        self.rect.y = -self.rect.height
-
-        self.pos_y = float(self.rect.y)
-
-        # Velocidad distinta para cada meteorito.
-        self.velocidad = random.randint(
-            VELOCIDAD_METEORITO_MIN,
-            VELOCIDAD_METEORITO_MAX
+            (255, 80, 40, 180),
+            (32, 32),
+            17,
+            3
         )
 
     def update(self, dt):
-        """Mueve el meteorito hacia abajo."""
+        self.tiempo += dt
 
-        self.pos_y += self.velocidad * dt
-        self.rect.y = round(self.pos_y)
-
-        # Eliminar al salir del escenario.
-        if self.rect.top > ALTO:
+        if self.tiempo >= self.duracion:
             self.kill()
