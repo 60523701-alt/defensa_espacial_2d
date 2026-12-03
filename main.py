@@ -1,255 +1,518 @@
 
-# main.py
-# Defensa Espacial 2D - Sesión 1.
-#
-# Funcionalidades:
-# - Movimiento de la nave.
-# - Disparos.
-# - Generación de meteoritos.
-# - Colisiones.
-# - Puntuación.
-#
-# El bucle utiliza asyncio para facilitar su futura
-# adaptación a navegadores mediante Pygbag.
-
 import asyncio
 import random
-
 import pygame
 
-from config import (
-    ANCHO,
-    ALTO,
-    FPS,
-    NEGRO_ESPACIO,
-    BLANCO,
-    CELESTE,
-    AMARILLO,
-    ROJO,
-    INTERVALO_DISPARO,
-    INTERVALO_METEORITO,
-    PUNTOS_METEORITO,
+from config import *
+from entidades import (
+    Nave,
+    Disparo,
+    Meteorito,
+    Enemigo,
+    DisparoEnemigo,
+    Explosion
 )
 
-from entidades import Nave, Disparo, Meteorito
+
+pygame.init()
+
+pantalla = pygame.display.set_mode((ANCHO, ALTO))
+pygame.display.set_caption("Defensa Espacial 2D")
+
+reloj = pygame.time.Clock()
+
+fuente = pygame.font.SysFont("Arial", 24, bold=True)
+fuente_grande = pygame.font.SysFont("Arial", 52, bold=True)
+fuente_pequena = pygame.font.SysFont("Arial", 18)
+
+# Grupos de sprites
+todos = pygame.sprite.Group()
+nave_grupo = pygame.sprite.Group()
+disparos = pygame.sprite.Group()
+meteoritos = pygame.sprite.Group()
+enemigos = pygame.sprite.Group()
+disparos_enemigos = pygame.sprite.Group()
+explosiones = pygame.sprite.Group()
+
+# Variables del juego
+nave = None
+puntuacion = 0
+vidas = VIDAS_INICIALES
+nivel_actual = 0
+eliminados_nivel = 0
+
+estado = "JUGANDO"
+
+ultimo_meteorito = 0
+ultimo_enemigo = 0
+ultimo_disparo = 0
+
+invulnerable_hasta = 0
+
+estrellas = [
+    [random.randint(0, ANCHO), random.randint(0, ALTO)]
+    for _ in range(80)
+]
+
+
+def crear_nave():
+    global nave
+
+    nave = Nave()
+
+    todos.add(nave)
+    nave_grupo.add(nave)
+
+
+def limpiar_grupos():
+    todos.empty()
+    nave_grupo.empty()
+    disparos.empty()
+    meteoritos.empty()
+    enemigos.empty()
+    disparos_enemigos.empty()
+    explosiones.empty()
+
+
+def iniciar_nivel(indice):
+    global nivel_actual
+    global eliminados_nivel
+    global ultimo_meteorito
+    global ultimo_enemigo
+    global invulnerable_hasta
+
+    limpiar_grupos()
+
+    nivel_actual = indice
+    eliminados_nivel = 0
+
+    ultimo_meteorito = pygame.time.get_ticks()
+    ultimo_enemigo = pygame.time.get_ticks()
+
+    invulnerable_hasta = pygame.time.get_ticks() + 800
+
+    crear_nave()
+
+
+def mostrar_texto(texto, fuente_usada, color, x, y, centrado=True):
+    imagen = fuente_usada.render(texto, True, color)
+
+    rect = imagen.get_rect()
+
+    if centrado:
+        rect.center = (x, y)
+    else:
+        rect.topleft = (x, y)
+
+    pantalla.blit(imagen, rect)
+
+
+def dibujar_estrellas(dt):
+    for estrella in estrellas:
+        estrella[1] += 70 * dt
+
+        if estrella[1] > ALTO:
+            estrella[1] = 0
+            estrella[0] = random.randint(0, ANCHO)
+
+        pygame.draw.circle(
+            pantalla,
+            BLANCO,
+            (int(estrella[0]), int(estrella[1])),
+            1
+        )
+
+
+def dibujar_interfaz():
+    nivel = NIVELES[nivel_actual]
+
+    mostrar_texto(
+        f"PUNTOS: {puntuacion}",
+        fuente,
+        BLANCO,
+        20,
+        15,
+        False
+    )
+
+    mostrar_texto(
+        f"VIDAS: {vidas}",
+        fuente,
+        (255, 100, 100),
+        ANCHO - 130,
+        15,
+        False
+    )
+
+    mostrar_texto(
+        f"NIVEL {nivel_actual + 1}: {nivel['nombre']}",
+        fuente,
+        AMARILLO,
+        ANCHO // 2,
+        25
+    )
+
+    mostrar_texto(
+        f"OBJETIVO: {eliminados_nivel}/{nivel['objetivo']}",
+        fuente_pequena,
+        BLANCO,
+        ANCHO // 2,
+        55
+    )
+
+
+def crear_explosion(x, y):
+    explosion = Explosion(x, y)
+
+    todos.add(explosion)
+    explosiones.add(explosion)
+
+
+def perder_vida():
+    global vidas
+    global invulnerable_hasta
+    global estado
+
+    tiempo = pygame.time.get_ticks()
+
+    if tiempo < invulnerable_hasta:
+        return
+
+    vidas -= 1
+    invulnerable_hasta = tiempo + INVULNERABILIDAD_MS
+
+    crear_explosion(nave.rect.centerx, nave.rect.centery)
+
+    if vidas <= 0:
+        estado = "DERROTA"
+
+
+def disparar_jugador():
+    global ultimo_disparo
+
+    tiempo = pygame.time.get_ticks()
+
+    if tiempo - ultimo_disparo < INTERVALO_DISPARO:
+        return
+
+    if nave is None:
+        return
+
+    disparo = Disparo(
+        nave.rect.centerx,
+        nave.rect.top
+    )
+
+    todos.add(disparo)
+    disparos.add(disparo)
+
+    ultimo_disparo = tiempo
+
+
+def actualizar_juego(dt):
+    global puntuacion
+    global eliminados_nivel
+    global ultimo_meteorito
+    global ultimo_enemigo
+    global estado
+
+    tiempo = pygame.time.get_ticks()
+    nivel = NIVELES[nivel_actual]
+
+    todos.update(dt)
+
+    # Crear meteoritos
+    if tiempo - ultimo_meteorito >= nivel["intervalo_meteorito"]:
+
+        velocidad = random.randint(130, 190)
+        velocidad *= nivel["velocidad_meteorito"]
+
+        meteorito = Meteorito(velocidad)
+
+        todos.add(meteorito)
+        meteoritos.add(meteorito)
+
+        ultimo_meteorito = tiempo
+
+    # Crear enemigos
+    if nivel["intervalo_enemigo"] > 0:
+
+        if tiempo - ultimo_enemigo >= nivel["intervalo_enemigo"]:
+
+            enemigo = Enemigo(
+                nivel["velocidad_enemigo"],
+                nivel["resistencia_enemigo"],
+                nivel["enemigos_disparan"]
+            )
+
+            todos.add(enemigo)
+            enemigos.add(enemigo)
+
+            ultimo_enemigo = tiempo
+
+    # Disparos enemigos
+    if nivel["enemigos_disparan"]:
+
+        for enemigo in list(enemigos):
+
+            if tiempo - enemigo.ultimo_disparo >= enemigo.intervalo_disparo:
+
+                disparo = DisparoEnemigo(
+                    enemigo.rect.centerx,
+                    enemigo.rect.bottom
+                )
+
+                todos.add(disparo)
+                disparos_enemigos.add(disparo)
+
+                enemigo.ultimo_disparo = tiempo
+
+    # Disparos contra meteoritos
+    impactos = pygame.sprite.groupcollide(
+        meteoritos,
+        disparos,
+        True,
+        True
+    )
+
+    for meteorito, proyectiles in impactos.items():
+
+        puntuacion += PUNTOS_METEORITO
+        eliminados_nivel += 1
+
+        crear_explosion(
+            meteorito.rect.centerx,
+            meteorito.rect.centery
+        )
+
+    # Disparos contra enemigos
+    impactos_enemigos = pygame.sprite.groupcollide(
+        enemigos,
+        disparos,
+        False,
+        True
+    )
+
+    for enemigo, proyectiles in impactos_enemigos.items():
+
+        enemigo.resistencia -= len(proyectiles)
+
+        if enemigo.resistencia <= 0:
+
+            puntuacion += (
+                PUNTOS_ENEMIGO_RESISTENTE
+                if nivel["resistencia_enemigo"] > 1
+                else PUNTOS_ENEMIGO
+            )
+
+            eliminados_nivel += 1
+
+            crear_explosion(
+                enemigo.rect.centerx,
+                enemigo.rect.centery
+            )
+
+            enemigo.kill()
+
+    # Meteoritos contra la nave
+    if tiempo >= invulnerable_hasta:
+
+        impactos_nave = pygame.sprite.spritecollide(
+            nave,
+            meteoritos,
+            True
+        )
+
+        if impactos_nave:
+            perder_vida()
+
+    # Enemigos contra la nave
+    if tiempo >= invulnerable_hasta:
+
+        impactos_nave = pygame.sprite.spritecollide(
+            nave,
+            enemigos,
+            True
+        )
+
+        if impactos_nave:
+            perder_vida()
+
+    # Disparos enemigos contra la nave
+    if tiempo >= invulnerable_hasta:
+
+        impactos_nave = pygame.sprite.spritecollide(
+            nave,
+            disparos_enemigos,
+            True
+        )
+
+        if impactos_nave:
+            perder_vida()
+
+    # Comprobar objetivo del nivel
+    if eliminados_nivel >= nivel["objetivo"]:
+
+        puntuacion += BONO_NIVEL
+
+        if nivel_actual == len(NIVELES) - 1:
+            estado = "VICTORIA"
+        else:
+            estado = "NIVEL_COMPLETADO"
+
+
+def dibujar_juego():
+    pantalla.fill(NEGRO)
+
+    dibujar_estrellas(0)
+
+    # Parpadeo de la nave durante invulnerabilidad
+    tiempo = pygame.time.get_ticks()
+
+    if tiempo >= invulnerable_hasta:
+        todos.draw(pantalla)
+    else:
+        if (tiempo // 100) % 2 == 0:
+            nave_grupo.draw(pantalla)
+
+        for grupo in (
+            disparos,
+            meteoritos,
+            enemigos,
+            disparos_enemigos,
+            explosiones
+        ):
+            grupo.draw(pantalla)
+
+    dibujar_interfaz()
+
+
+def pantalla_nivel_completado():
+    pantalla.fill(NEGRO)
+
+    mostrar_texto(
+        "¡NIVEL COMPLETADO!",
+        fuente_grande,
+        VERDE,
+        ANCHO // 2,
+        ALTO // 2 - 50
+    )
+
+    mostrar_texto(
+        "Presiona ESPACIO para continuar",
+        fuente,
+        BLANCO,
+        ANCHO // 2,
+        ALTO // 2 + 20
+    )
+
+    mostrar_texto(
+        f"Puntuacion: {puntuacion}",
+        fuente,
+        AMARILLO,
+        ANCHO // 2,
+        ALTO // 2 + 65
+    )
+
+
+def pantalla_final(titulo, color):
+    pantalla.fill(NEGRO)
+
+    mostrar_texto(
+        titulo,
+        fuente_grande,
+        color,
+        ANCHO // 2,
+        ALTO // 2 - 60
+    )
+
+    mostrar_texto(
+        f"Puntuacion final: {puntuacion}",
+        fuente,
+        BLANCO,
+        ANCHO // 2,
+        ALTO // 2
+    )
+
+    mostrar_texto(
+        "Presiona R para reiniciar",
+        fuente,
+        AMARILLO,
+        ANCHO // 2,
+        ALTO // 2 + 60
+    )
+
+
+def reiniciar_juego():
+    global puntuacion
+    global vidas
+    global estado
+
+    puntuacion = 0
+    vidas = VIDAS_INICIALES
+    estado = "JUGANDO"
+
+    iniciar_nivel(0)
 
 
 async def main():
-    """Ejecuta el videojuego."""
+    global estado
 
-    pygame.init()
-
-    # Crear ventana.
-    pantalla = pygame.display.set_mode((ANCHO, ALTO))
-    pygame.display.set_caption("Defensa Espacial 2D")
-
-    reloj = pygame.time.Clock()
-    fuente = pygame.font.Font(None, 32)
-    fuente_pequena = pygame.font.Font(None, 23)
-
-    # Crear jugador.
-    nave = Nave()
-
-    # Grupos que almacenan los objetos del juego.
-    disparos = pygame.sprite.Group()
-    meteoritos = pygame.sprite.Group()
-
-    # Crear estrellas para el fondo.
-    estrellas = []
-
-    for _ in range(85):
-        x = random.randint(0, ANCHO - 1)
-        y = random.randint(0, ALTO - 1)
-        velocidad = random.randint(25, 80)
-        tamano = random.choice([1, 1, 2])
-
-        estrellas.append([float(x), float(y), velocidad, tamano])
-
-    # Variables de la partida.
-    puntuacion = 0
-    impactos_recibidos = 0
-
-    ultimo_disparo = -INTERVALO_DISPARO
-    ultimo_meteorito = pygame.time.get_ticks()
+    iniciar_nivel(0)
 
     ejecutando = True
 
     while ejecutando:
 
-        # Tiempo entre fotogramas, expresado en segundos.
-        dt = min(reloj.tick(FPS) / 1000.0, 0.05)
+        dt = reloj.tick(FPS) / 1000
 
-        # ---------------------------------------
-        # 1. PROCESAMIENTO DE EVENTOS
-        # ---------------------------------------
         for evento in pygame.event.get():
 
             if evento.type == pygame.QUIT:
                 ejecutando = False
 
             if evento.type == pygame.KEYDOWN:
+
                 if evento.key == pygame.K_ESCAPE:
                     ejecutando = False
 
-        if not ejecutando:
-            break
+                if estado == "JUGANDO":
 
-        # Consultar las teclas presionadas.
-        teclas = pygame.key.get_pressed()
-        tiempo_actual = pygame.time.get_ticks()
+                    if evento.key == pygame.K_SPACE:
+                        disparar_jugador()
 
-        # ---------------------------------------
-        # 2. MOVIMIENTO DE LA NAVE
-        # ---------------------------------------
-        nave.update(teclas, dt)
+                elif estado == "NIVEL_COMPLETADO":
 
-        # ---------------------------------------
-        # 3. CREACIÓN DE DISPAROS
-        # ---------------------------------------
-        if teclas[pygame.K_SPACE]:
+                    if evento.key == pygame.K_SPACE:
+                        iniciar_nivel(nivel_actual + 1)
+                        estado = "JUGANDO"
 
-            tiempo_transcurrido = (
-                tiempo_actual - ultimo_disparo
-            )
+                elif estado in ("VICTORIA", "DERROTA"):
 
-            if tiempo_transcurrido >= INTERVALO_DISPARO:
+                    if evento.key == pygame.K_r:
+                        reiniciar_juego()
 
-                disparo = Disparo(
-                    nave.rect.centerx,
-                    nave.rect.top
-                )
+        if estado == "JUGANDO":
 
-                disparos.add(disparo)
-                ultimo_disparo = tiempo_actual
+            teclas = pygame.key.get_pressed()
 
-        # ---------------------------------------
-        # 4. GENERACIÓN DE METEORITOS
-        # ---------------------------------------
-        if tiempo_actual - ultimo_meteorito >= INTERVALO_METEORITO:
+            if teclas[pygame.K_SPACE]:
+                disparar_jugador()
 
-            meteorito = Meteorito()
-            meteoritos.add(meteorito)
+            actualizar_juego(dt)
+            dibujar_juego()
 
-            ultimo_meteorito = tiempo_actual
+        elif estado == "NIVEL_COMPLETADO":
+            pantalla_nivel_completado()
 
-        # ---------------------------------------
-        # 5. ACTUALIZACIÓN DE OBJETOS
-        # ---------------------------------------
-        disparos.update(dt)
-        meteoritos.update(dt)
+        elif estado == "VICTORIA":
+            pantalla_final("¡VICTORIA!", VERDE)
 
-        # ---------------------------------------
-        # 6. COLISIONES: DISPARO Y METEORITO
-        # ---------------------------------------
-        colisiones = pygame.sprite.groupcollide(
-            meteoritos,
-            disparos,
-            True,
-            True
-        )
+        elif estado == "DERROTA":
+            pantalla_final("GAME OVER", ROJO)
 
-        # Cada meteorito destruido suma 10 puntos.
-        puntuacion += len(colisiones) * PUNTOS_METEORITO
-
-        # ---------------------------------------
-        # 7. COLISIONES: NAVE Y METEORITO
-        # ---------------------------------------
-        impactos = pygame.sprite.spritecollide(
-            nave,
-            meteoritos,
-            True
-        )
-
-        # En la sesión 1 solo contamos los impactos.
-        # Las vidas y Game Over se agregan en sesión 2.
-        impactos_recibidos += len(impactos)
-
-        # ---------------------------------------
-        # 8. DIBUJAR FONDO ESPACIAL
-        # ---------------------------------------
-        pantalla.fill(NEGRO_ESPACIO)
-
-        for estrella in estrellas:
-
-            # Desplazamiento vertical de las estrellas.
-            estrella[1] += estrella[2] * dt
-
-            if estrella[1] >= ALTO:
-                estrella[1] = 0.0
-                estrella[0] = float(
-                    random.randint(0, ANCHO - 1)
-                )
-
-            pygame.draw.circle(
-                pantalla,
-                BLANCO,
-                (round(estrella[0]), round(estrella[1])),
-                estrella[3]
-            )
-
-        # ---------------------------------------
-        # 9. DIBUJAR ELEMENTOS DEL JUEGO
-        # ---------------------------------------
-        disparos.draw(pantalla)
-        meteoritos.draw(pantalla)
-
-        # La nave es un solo sprite.
-        pantalla.blit(nave.image, nave.rect)
-
-        # ---------------------------------------
-        # 10. MOSTRAR INFORMACIÓN
-        # ---------------------------------------
-        texto_puntos = fuente.render(
-            f"PUNTOS: {puntuacion}",
-            True,
-            AMARILLO
-        )
-
-        texto_impactos = fuente.render(
-            f"IMPACTOS: {impactos_recibidos}",
-            True,
-            ROJO
-        )
-
-        texto_titulo = fuente_pequena.render(
-            "DEFENSA ESPACIAL - PROTOTIPO",
-            True,
-            CELESTE
-        )
-
-        texto_controles = fuente_pequena.render(
-            "A/D o flechas: mover | ESPACIO: disparar | ESC: salir",
-            True,
-            BLANCO
-        )
-
-        pantalla.blit(texto_puntos, (20, 15))
-        pantalla.blit(
-            texto_impactos,
-            (ANCHO - texto_impactos.get_width() - 20, 15)
-        )
-
-        pantalla.blit(
-            texto_titulo,
-            (
-                (ANCHO - texto_titulo.get_width()) // 2,
-                20
-            )
-        )
-
-        pantalla.blit(
-            texto_controles,
-            (
-                (ANCHO - texto_controles.get_width()) // 2,
-                ALTO - 22
-            )
-        )
-
-        # Actualizar la ventana.
         pygame.display.flip()
 
-        # Permite ceder el control al navegador
-        # durante una futura adaptación con Pygbag.
         await asyncio.sleep(0)
 
     pygame.quit()
