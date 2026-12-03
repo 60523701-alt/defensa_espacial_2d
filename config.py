@@ -1,89 +1,94 @@
 
-# CONFIGURACIÓN GENERAL DEL JUEGO
+# CONFIGURACIÓN GENERAL DE STELLAR ASSAULT
 
-ANCHO = 960
-ALTO = 540
+ANCHO = 540
+ALTO = 720
 FPS = 60
 
+HUD = 92
+PIE = 36
+
 # COLORES
-NEGRO = (10, 10, 25)
-BLANCO = (255, 255, 255)
-AZUL = (40, 150, 255)
-ROJO = (255, 60, 60)
-VERDE = (50, 220, 100)
-AMARILLO = (255, 220, 50)
-MORADO = (170, 70, 255)
+BLANCO = (240, 245, 255)
+CELESTE = (0, 220, 255)
+VIOLETA = (170, 80, 255)
+AMARILLO = (255, 220, 80)
+ROJO = (255, 70, 90)
+VERDE = (80, 255, 160)
+FONDO = (5, 8, 25)
 
-# CONFIGURACIÓN DE LA NAVE
-VELOCIDAD_NAVE = 350
+# JUGADOR
 VIDAS_INICIALES = 3
-INVULNERABILIDAD_MS = 1500
+VELOCIDAD_NAVE = 355
+DISPARO_MS = 210
+INVULNERABLE_MS = 1400
 
-# DISPAROS DEL JUGADOR
-VELOCIDAD_DISPARO = 570
-INTERVALO_DISPARO = 220
+# LÍMITES DE RENDIMIENTO
+MAX_ENEMIGOS = 12
+MAX_PROYECTILES_ENEMIGOS = 30
+MAX_PARTICULAS = 65
 
-# DISPAROS ENEMIGOS
-VELOCIDAD_DISPARO_ENEMIGO = 260
+# CLASIFICACIÓN
+TOP = 10
 
-# PUNTUACIÓN
-PUNTOS_METEORITO = 10
-PUNTOS_ENEMIGO = 20
-PUNTOS_ENEMIGO_RESISTENTE = 40
-
-BONO_NIVEL = 100
-BONO_VIDA_FINAL = 50
-
-# CONFIGURACIÓN DE LOS CINCO NIVELES
-NIVELES = [
-    {
-        "nombre": "INICIACION",
-        "objetivo": 10,
-        "intervalo_meteorito": 850,
-        "velocidad_meteorito": 1.0,
-        "intervalo_enemigo": 0,
-        "velocidad_enemigo": 100,
-        "resistencia_enemigo": 1,
-        "enemigos_disparan": False
-    },
-    {
-        "nombre": "ALERTA",
-        "objetivo": 15,
-        "intervalo_meteorito": 650,
-        "velocidad_meteorito": 1.3,
-        "intervalo_enemigo": 0,
-        "velocidad_enemigo": 120,
-        "resistencia_enemigo": 1,
-        "enemigos_disparan": False
-    },
-    {
-        "nombre": "INVASION",
-        "objetivo": 20,
-        "intervalo_meteorito": 600,
-        "velocidad_meteorito": 1.4,
+# CONFIGURACIÓN DE LOS CINCO NIVELES INICIALES
+NIVELES = {
+    1: {
+        "meta": 10,
+        "intervalo_meteorito": 1500,
         "intervalo_enemigo": 2200,
-        "velocidad_enemigo": 120,
-        "resistencia_enemigo": 1,
-        "enemigos_disparan": True
+        "velocidad_meteorito": 150,
+        "velocidad_enemigo": 85,
+        "resistencia": 1,
     },
-    {
-        "nombre": "RESISTENCIA",
-        "objetivo": 25,
-        "intervalo_meteorito": 500,
-        "velocidad_meteorito": 1.6,
-        "intervalo_enemigo": 1800,
-        "velocidad_enemigo": 145,
-        "resistencia_enemigo": 2,
-        "enemigos_disparan": True
+    2: {
+        "meta": 15,
+        "intervalo_meteorito": 1350,
+        "intervalo_enemigo": 1900,
+        "velocidad_meteorito": 170,
+        "velocidad_enemigo": 100,
+        "resistencia": 1,
     },
-    {
-        "nombre": "BATALLA FINAL",
-        "objetivo": 30,
-        "intervalo_meteorito": 400,
-        "velocidad_meteorito": 1.8,
+    3: {
+        "meta": 20,
+        "intervalo_meteorito": 1200,
+        "intervalo_enemigo": 1650,
+        "velocidad_meteorito": 190,
+        "velocidad_enemigo": 115,
+        "resistencia": 2,
+    },
+    4: {
+        "meta": 25,
+        "intervalo_meteorito": 1050,
         "intervalo_enemigo": 1400,
-        "velocidad_enemigo": 175,
-        "resistencia_enemigo": 2,
-        "enemigos_disparan": True
+        "velocidad_meteorito": 210,
+        "velocidad_enemigo": 130,
+        "resistencia": 2,
+    },
+    5: {
+        "meta": 30,
+        "intervalo_meteorito": 900,
+        "intervalo_enemigo": 1200,
+        "velocidad_meteorito": 230,
+        "velocidad_enemigo": 145,
+        "resistencia": 3,
+    },
+}
+
+
+def configuracion_oleada(oleada):
+    """Devuelve la configuración de una oleada."""
+
+    if oleada <= 5:
+        return NIVELES[max(1, oleada)].copy()
+
+    extra = oleada - 5
+
+    return {
+        "meta": min(45, 30 + extra * 2),
+        "intervalo_meteorito": max(350, 900 - extra * 45),
+        "intervalo_enemigo": max(920, 1200 - extra * 25),
+        "velocidad_meteorito": 230 + min(extra * 8, 100),
+        "velocidad_enemigo": 145 + min(extra * 5, 80),
+        "resistencia": min(5, 3 + extra // 3),
     }
-]

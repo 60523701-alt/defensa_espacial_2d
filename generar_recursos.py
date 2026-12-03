@@ -1,123 +1,150 @@
 
-from pathlib import Path
+import os
+import math
+import random
 import pygame
 
 # Inicializar Pygame
 pygame.init()
 
-# Crear carpeta de imágenes
-CARPETA = Path("assets") / "imagenes"
-CARPETA.mkdir(parents=True, exist_ok=True)
+CARPETA = os.path.join("assets", "imagenes")
+os.makedirs(CARPETA, exist_ok=True)
 
-
-def guardar_imagen(nombre, superficie):
-    ruta = CARPETA / nombre
+def guardar(nombre, superficie):
+    ruta = os.path.join(CARPETA, nombre)
     pygame.image.save(superficie, ruta)
     print(f"Imagen creada: {ruta}")
 
 
-# 1. NAVE DEL JUGADOR
-nave = pygame.Surface((60, 60), pygame.SRCALPHA)
+def crear_nave():
+    imagen = pygame.Surface((90, 100), pygame.SRCALPHA)
 
-pygame.draw.polygon(
-    nave,
-    (40, 150, 255),
-    [(30, 0), (55, 50), (30, 40), (5, 50)]
-)
+    # Alas
+    pygame.draw.polygon(
+        imagen, (0, 110, 220),
+        [(45, 5), (5, 82), (45, 65), (85, 82)]
+    )
 
-pygame.draw.polygon(
-    nave,
-    (180, 230, 255),
-    [(30, 8), (38, 38), (30, 32), (22, 38)]
-)
+    # Cuerpo
+    pygame.draw.polygon(
+        imagen, (0, 220, 255),
+        [(45, 5), (27, 70), (45, 88), (63, 70)]
+    )
 
-pygame.draw.polygon(
-    nave,
-    (255, 180, 40),
-    [(22, 45), (30, 60), (38, 45)]
-)
+    # Cabina
+    pygame.draw.ellipse(
+        imagen, (220, 250, 255),
+        (36, 25, 18, 32)
+    )
 
-guardar_imagen("nave.png", nave)
+    # Motores
+    pygame.draw.polygon(
+        imagen, (255, 120, 30),
+        [(32, 75), (38, 75), (35, 98)]
+    )
+    pygame.draw.polygon(
+        imagen, (255, 120, 30),
+        [(52, 75), (58, 75), (55, 98)]
+    )
 
-
-# 2. METEORITO
-meteorito = pygame.Surface((60, 60), pygame.SRCALPHA)
-
-pygame.draw.circle(
-    meteorito,
-    (130, 120, 110),
-    (30, 30),
-    26
-)
-
-pygame.draw.circle(
-    meteorito,
-    (90, 80, 75),
-    (18, 20),
-    7
-)
-
-pygame.draw.circle(
-    meteorito,
-    (170, 155, 140),
-    (40, 38),
-    6
-)
-
-pygame.draw.circle(
-    meteorito,
-    (100, 90, 85),
-    (38, 15),
-    4
-)
-
-guardar_imagen("meteorito.png", meteorito)
+    guardar("nave.png", imagen)
 
 
-# 3. ENEMIGO
-enemigo = pygame.Surface((60, 60), pygame.SRCALPHA)
+def crear_enemigo(nombre, color, fuerte=False):
+    imagen = pygame.Surface((85, 75), pygame.SRCALPHA)
 
-pygame.draw.polygon(
-    enemigo,
-    (230, 50, 60),
-    [(30, 55), (5, 12), (30, 25), (55, 12)]
-)
+    pygame.draw.polygon(
+        imagen, color,
+        [(42, 5), (80, 35), (65, 65),
+         (42, 55), (20, 65), (5, 35)]
+    )
 
-pygame.draw.polygon(
-    enemigo,
-    (255, 150, 150),
-    [(30, 48), (18, 20), (30, 28), (42, 20)]
-)
+    pygame.draw.polygon(
+        imagen, (30, 15, 45),
+        [(42, 15), (58, 38), (42, 48), (27, 38)]
+    )
 
-guardar_imagen("enemigo.png", enemigo)
+    pygame.draw.circle(imagen, (255, 40, 90), (28, 37), 5)
+    pygame.draw.circle(imagen, (255, 40, 90), (56, 37), 5)
 
+    if fuerte:
+        pygame.draw.circle(
+            imagen, (255, 220, 70), (42, 36), 29, 3
+        )
 
-# 4. ENEMIGO RESISTENTE
-enemigo_resistente = pygame.Surface((70, 70), pygame.SRCALPHA)
-
-pygame.draw.polygon(
-    enemigo_resistente,
-    (150, 60, 230),
-    [(35, 65), (3, 15), (35, 28), (67, 15)]
-)
-
-pygame.draw.polygon(
-    enemigo_resistente,
-    (220, 170, 255),
-    [(35, 55), (20, 23), (35, 32), (50, 23)]
-)
-
-pygame.draw.circle(
-    enemigo_resistente,
-    (255, 220, 80),
-    (35, 35),
-    6
-)
-
-guardar_imagen("enemigo_resistente.png", enemigo_resistente)
+    guardar(nombre, imagen)
 
 
-# Finalizar Pygame
-pygame.quit()
+def crear_meteorito():
+    imagen = pygame.Surface((75, 75), pygame.SRCALPHA)
 
-print("\n¡Todos los recursos gráficos fueron creados correctamente!")
+    puntos = [
+        (37, 2), (62, 12), (73, 37),
+        (60, 63), (35, 72), (10, 60),
+        (2, 32), (18, 10)
+    ]
+
+    pygame.draw.polygon(imagen, (115, 105, 115), puntos)
+    pygame.draw.polygon(imagen, (65, 60, 75), puntos, 4)
+
+    pygame.draw.circle(imagen, (75, 65, 70), (27, 29), 9)
+    pygame.draw.circle(imagen, (75, 65, 70), (49, 48), 7)
+
+    guardar("meteorito.png", imagen)
+
+
+def crear_fondo():
+    ancho, alto = 540, 720
+    imagen = pygame.Surface((ancho, alto))
+
+    imagen.fill((5, 8, 25))
+    random.seed(42)
+
+    # Estrellas
+    for _ in range(180):
+        x = random.randint(0, ancho - 1)
+        y = random.randint(0, alto - 1)
+        brillo = random.randint(100, 255)
+        radio = random.choice([1, 1, 2])
+
+        pygame.draw.circle(
+            imagen,
+            (brillo, brillo, 255),
+            (x, y),
+            radio
+        )
+
+    # Nebulosas
+    capa = pygame.Surface((ancho, alto), pygame.SRCALPHA)
+
+    for _ in range(8):
+        x = random.randint(0, ancho)
+        y = random.randint(0, alto)
+        radio = random.randint(45, 100)
+
+        color = random.choice([
+            (0, 100, 255, 12),
+            (150, 0, 255, 12),
+            (0, 220, 255, 10)
+        ])
+
+        pygame.draw.circle(capa, color, (x, y), radio)
+
+    imagen.blit(capa, (0, 0))
+
+    guardar("fondo.png", imagen)
+
+
+if __name__ == "__main__":
+    crear_nave()
+    crear_enemigo("enemigo.png", (170, 50, 255))
+    crear_enemigo(
+        "enemigo_fuerte.png",
+        (220, 40, 90),
+        fuerte=True
+    )
+    crear_meteorito()
+    crear_fondo()
+
+    pygame.quit()
+    print("\n¡Todos los recursos gráficos fueron generados!")
